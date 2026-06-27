@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// AUTH MODELS (required by NextAuth + @auth/prisma-adapter)
+// ============================================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // hashed with bcryptjs for credentials auth
+  accounts      Account[]
+  sessions      Session[]
+
+  profile        Profile?
+  mealLogs       MealLog[]
+  waterLogs      WaterLog[]
+  workoutLogs    WorkoutLog[]
+  aiRecognitions AiRecognition[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================================
+// APP MODELS
+// ============================================================
+
+model Profile {
+  id               String  @id
+  user             User    @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  age              Int?
+  gender           String?
+  weightKg         Decimal? @db.Decimal(5, 2)
+  heightCm         Decimal? @db.Decimal(5, 2)
+  activityLevel    String   @default("moderate")
+  goal             String   @default("maintain")
+  dailyCalorieGoal Int?
+  dailyProteinGoalG Int?
+  dailyCarbsGoalG  Int?
+  dailyFatGoalG    Int?
+  halalMode        Boolean  @default(true)
+  timezone         String   @default("Asia/Kolkata")
+  onboardingDone   Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("profiles")
+}
+
+model FoodCategory {
+  id    String @id @default(cuid())
+  name  String @unique
+  slug  String @unique
+  emoji String?
+  foods Food[]
+
+  @@map("food_categories")
+}
+
+model Food {
+  id              String       @id @default(cuid())
+  name            String
+  nameLocal       String?
+  categoryId      String?
+  category        FoodCategory? @relation(fields: [categoryId], references: [id])
+  caloriesPer100g Decimal      @db.Decimal(7, 2)
+  proteinG        Decimal      @default(0) @db.Decimal(7, 2)
+  carbsG          Decimal      @default(0) @db.Decimal(7, 2)
+  fatG            Decimal      @default(0) @db.Decimal(7, 2)
+  fiberG          Decimal      @default(0) @db.Decimal(7, 2)
+  sugarG          Decimal      @default(0) @db.Decimal(7, 2)
+  sodiumMg        Decimal      @default(0) @db.Decimal(7, 2)
+  isHalal         Boolean?
+  servingSizes    Json         @default("[]")
+  aliases         String[]     @default([])
+  barcode         String?      @unique
+  imageUrl        String?
+  source          String       @default("manual")
+  isVerified      Boolean      @default(false)
+  createdById     String?
+
+  mealLogItems MealLogItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("foods")
+}
+
+model MealLog {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mealType       String
+  loggedAt       DateTime @default(now())
+  logDate        DateTime @db.Date
+  totalCalories  Decimal  @default(0) @db.Decimal(8, 2)
+  totalProteinG  Decimal  @default(0) @db.Decimal(8, 2)
+  totalCarbsG    Decimal  @default(0) @db.Decimal(8, 2)
+  totalFatG      Decimal  @default(0) @db.Decimal(8, 2)
+  photoUrl       String?
+  logMethod      String   @default("manual")
+  notes          String?
+
+  items MealLogItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, logDate(sort: Desc)])
+  @@map("meal_logs")
+}
+
+model MealLogItem {
+  id           String   @id @default(cuid())
+  mealLogId    String
+  mealLog      MealLog  @relation(fields: [mealLogId], references: [id], onDelete: Cascade)
+  foodId       String?
+  food         Food?    @relation(fields: [foodId], references: [id])
+  foodName     String
+  portionLabel String?
+  quantityG    Decimal  @db.Decimal(8, 2)
+  calories     Decimal  @db.Decimal(8, 2)
+  proteinG     Decimal  @default(0) @db.Decimal(8, 2)
+  carbsG       Decimal  @default(0) @db.Decimal(8, 2)
+  fatG         Decimal  @default(0) @db.Decimal(8, 2)
+  isHalal      Boolean?
+  aiConfidence Decimal? @db.Decimal(4, 3)
+
+  createdAt DateTime @default(now())
+
+  @@index([mealLogId])
+  @@map("meal_log_items")
+}
+
+model WaterLog {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logDate  DateTime @db.Date @default(now())
+  amountMl Int      @default(250)
+  loggedAt DateTime @default(now())
+
+  @@index([userId, logDate(sort: Desc)])
+  @@map("water_logs")
+}
+
+model WorkoutLog {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  durationMin    Int
+  caloriesBurned Int
+  logDate        DateTime @db.Date @default(now())
+  loggedAt       DateTime @default(now())
+
+  @@index([userId, logDate(sort: Desc)])
+  @@map("workout_logs")
+}
+
+model AiRecognition {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  imageUrl        String?
+  recognizedItems Json?
+  wasAccepted     Boolean?
+  mealLogId       String?
+  modelUsed       String?
+  tokensUsed      Int?
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@map("ai_recognitions")
+}
